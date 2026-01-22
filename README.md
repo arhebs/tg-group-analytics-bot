@@ -18,6 +18,33 @@ limit), Gemini API (`@google/genai`), Docker Compose, Vitest.
       that username was seen.
     - Minimal UI at `/`.
 
+## Architecture
+
+Repo layout:
+
+```
+./
+├── apps/
+│   ├── bot/              # Telegraf bot app
+│   └── web/              # Next.js app
+└── packages/
+    └── shared/           # db/models/redis/services
+```
+
+Key design:
+
+- `packages/shared`: single source of truth for config, DB access, Redis primitives, and Gemini analysis.
+- DB access: raw, parameterized SQL in `packages/shared/src/models/` (no ORM).
+- Migrations: `packages/shared/migrations` executed via `migrateOnce()` with an advisory lock.
+
+Why these technologies:
+
+- Telegraf: solid Telegram bot framework + middleware model.
+- Next.js App Router: simplest way to ship a small UI + server route handlers.
+- Postgres: durable storage for message history and stats.
+- Redis: cheap caching for `/stats` and rate limiting for public web endpoint.
+- Docker Compose: reproducible local/prod-like stack.
+
 ## Data Stored
 
 Postgres tables (see `packages/shared/migrations/001_init.sql`):
@@ -39,9 +66,13 @@ Deletion:
 
 ## Setup
 
-1) Create a Telegram bot via `@BotFather` and disable privacy mode (`/setprivacy` -> `Disable`).
+1) Create a Telegram bot via `@BotFather`.
 
-2) Create `.env` in repo root (do not commit). Start from `.env.example`.
+2) Disable privacy mode (CRITICAL): `@BotFather` -> `/setprivacy` -> select your bot -> `Disable`.
+
+If privacy mode is enabled, the bot will only see commands/replies and message ingestion will not work.
+
+3) Create `.env` in repo root (do not commit). Start from `.env.example`.
 
 Required:
 
@@ -79,13 +110,46 @@ npm -w apps/bot run dev
 npm -w apps/web run dev
 ```
 
-## Repo Layout
+## Extra Feature: /forgetme
 
-```
-./
-├── apps/
-│   ├── bot/              # Telegraf bot app
-│   └── web/              # Next.js app
-└── packages/
-    └── shared/           # db/models/redis/services
-```
+What it does:
+
+- Deletes your stored `messages` (and `chat_users` row) for the current chat.
+
+Why:
+
+- Basic privacy control: lets a user remove their historical data on demand.
+
+How to use:
+
+- Run `/forgetme` in a group and confirm via the inline button.
+
+## Decisions And Fixes
+
+- Ingest vs commands: message ingestion ignores `/commands` to avoid polluting stats and to prevent middleware from
+  blocking command handlers.
+- Gemini schema enforcement: switched to SDK-native `responseSchema` format to avoid the model returning `{}` and
+  failing validation.
+- Docker reliability: ensured images include `packages/shared/migrations` so migrations can run in containers;
+  documented installing `docker-buildx` on Arch.
+
+## AI Usage
+
+Tools used:
+
+- AI assistance for scaffolding monorepo layout, initial SQL models, and first-pass bot/web wiring.
+
+Where AI helped most:
+
+- Boilerplate generation (Next.js + Telegraf setup), and quickly exploring SDK surface area.
+
+Where manual work was needed:
+
+- Fixing Telegraf middleware ordering (ensuring command handlers still run).
+- Making Gemini output reliably structured (correct schema type + retries + truncation).
+- Docker runtime correctness (migrations present in runtime images, compose startup behavior).
+
+Rough impact:
+
+- AI reduced time spent on boilerplate substantially; most debugging/polish was manual and verified via the QA
+  checklist.
