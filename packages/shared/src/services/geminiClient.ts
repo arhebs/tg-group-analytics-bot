@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai'
-import type { SchemaUnion } from '@google/genai'
+import type { Schema } from '@google/genai'
 
 import { ExternalServiceError } from '../errors.js'
 
@@ -16,7 +16,13 @@ function sleep(ms: number): Promise<void> {
 function isRetriableError(e: unknown): { retryAfterMs?: number } | null {
   if (!e || typeof e !== 'object') return null
 
-  const maybeAny = e as { status?: unknown; message?: unknown; response?: unknown }
+  const maybeAny = e as {
+    status?: unknown
+    message?: unknown
+    response?: unknown
+    code?: unknown
+    cause?: unknown
+  }
   const status = typeof maybeAny.status === 'number' ? maybeAny.status : undefined
   if (status === 429) return {}
   if (status && status >= 500) return {}
@@ -29,6 +35,24 @@ function isRetriableError(e: unknown): { retryAfterMs?: number } | null {
 
   const msg = typeof maybeAny.message === 'string' ? maybeAny.message : ''
   if (msg.includes('429') || msg.toLowerCase().includes('rate limit')) return {}
+
+  // Network/transient failures (undici / fetch)
+  const code = typeof maybeAny.code === 'string' ? maybeAny.code : undefined
+  const cause = maybeAny.cause as { code?: unknown; message?: unknown } | undefined
+  const causeCode = cause && typeof cause.code === 'string' ? cause.code : undefined
+  const netCode = code ?? causeCode
+
+  if (
+    netCode === 'ECONNRESET' ||
+    netCode === 'ETIMEDOUT' ||
+    netCode === 'EAI_AGAIN' ||
+    netCode === 'ENOTFOUND' ||
+    netCode === 'ECONNREFUSED'
+  ) {
+    return {}
+  }
+
+  if (msg.toLowerCase().includes('fetch failed')) return {}
   return null
 }
 
@@ -43,7 +67,7 @@ export class GeminiClient {
     this.maxAttempts = opts.maxAttempts ?? 5
   }
 
-  async generateJson<T>(params: { prompt: string; jsonSchema: unknown }): Promise<T> {
+  async generateJson<T>(params: { prompt: string; responseSchema: Schema }): Promise<T> {
     let attempt = 0
     let backoffMs = 500
 
@@ -55,7 +79,7 @@ export class GeminiClient {
           contents: params.prompt,
           config: {
             responseMimeType: 'application/json',
-            responseSchema: params.jsonSchema as SchemaUnion
+            responseSchema: params.responseSchema
           }
         })
 

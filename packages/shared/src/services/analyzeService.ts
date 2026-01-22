@@ -4,6 +4,7 @@ import type { UserAnalysis } from '../types/index.js'
 
 import { GeminiClient } from './geminiClient.js'
 import { userAnalysisResponseSchema, userAnalysisSchema } from './analyzeSchema.js'
+import { z } from 'zod'
 
 function formatMessageLine(m: { messageDate: Date; text: string }): string {
   const iso = m.messageDate.toISOString()
@@ -21,7 +22,7 @@ function buildPrompt(params: {
 
   return [
     header,
-    'Return JSON only, matching the provided schema.',
+    'Return JSON only with these keys: style, topics, avgMessageLength, activeHours, sentiment, notes, sampleSize, timeWindowDays.',
     'Messages (newest first):',
     lines
   ].join('\n\n')
@@ -50,9 +51,15 @@ export async function analyzeUser(params: {
 
   const raw = await gemini.generateJson<unknown>({
     prompt,
-    jsonSchema: userAnalysisResponseSchema
+    responseSchema: userAnalysisResponseSchema
   })
 
-  const parsed = userAnalysisSchema.parse(raw)
-  return parsed
+  try {
+    return userAnalysisSchema.parse(raw)
+  } catch (e) {
+    if (e instanceof z.ZodError) {
+      throw new ValidationError('Model returned invalid response')
+    }
+    throw e
+  }
 }

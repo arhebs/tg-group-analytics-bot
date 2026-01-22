@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { zodToJsonSchema } from 'zod-to-json-schema'
-import type { SchemaUnion } from '@google/genai'
+import type { Schema } from '@google/genai'
+import { Type } from '@google/genai'
 
 export const userAnalysisSchema = z.object({
   style: z.string(),
@@ -15,8 +15,36 @@ export const userAnalysisSchema = z.object({
 
 export type GeminiUserAnalysis = z.infer<typeof userAnalysisSchema>
 
-export const userAnalysisJsonSchema = zodToJsonSchema(userAnalysisSchema, {
-  name: 'UserAnalysis'
-})
-
-export const userAnalysisResponseSchema = userAnalysisJsonSchema as unknown as SchemaUnion
+export const userAnalysisResponseSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    style: { type: Type.STRING },
+    topics: { type: Type.ARRAY, items: { type: Type.STRING } },
+    avgMessageLength: { type: Type.NUMBER },
+    activeHours: { type: Type.ARRAY, items: { type: Type.STRING } },
+    sentiment: { type: Type.STRING, enum: ['positive', 'neutral', 'negative', 'mixed'] },
+    notes: { type: Type.STRING },
+    sampleSize: { type: Type.NUMBER },
+    timeWindowDays: { type: Type.NUMBER }
+  },
+  required: [
+    'style',
+    'topics',
+    'avgMessageLength',
+    'activeHours',
+    'sentiment',
+    'notes',
+    'sampleSize',
+    'timeWindowDays'
+  ],
+  propertyOrdering: [
+    'style',
+    'topics',
+    'avgMessageLength',
+    'activeHours',
+    'sentiment',
+    'notes',
+    'sampleSize',
+    'timeWindowDays'
+  ]
+}
