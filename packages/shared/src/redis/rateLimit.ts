@@ -1,11 +1,13 @@
 import type { Redis } from 'ioredis'
 
+export type RedisRateLimitClient = Pick<Redis, 'incr' | 'expire' | 'ttl'>
+
 export type RateLimitResult =
   | { allowed: true; limit: number; remaining: number; retryAfterSeconds: 0 }
   | { allowed: false; limit: number; remaining: 0; retryAfterSeconds: number }
 
 export async function fixedWindowRateLimit(params: {
-  redis: Redis
+  redis: RedisRateLimitClient
   key: string
   windowSeconds: number
   limit: number
