@@ -28,6 +28,12 @@ export type ChatAggregateRow = {
   totalUsers: string
 }
 
+export type MostRecentUsernameHit = {
+  chatId: string
+  chatTitle: string | null
+  userId: string
+}
+
 export class MessageModel {
   static async insertMessage(msg: MessageInsert): Promise<void> {
     const pool = getPool()
@@ -150,6 +156,30 @@ export class MessageModel {
     )
 
     return res.rows[0]?.userId ?? null
+  }
+
+  static async getMostRecentChatByUsername(params: { username: string }): Promise<MostRecentUsernameHit | null> {
+    const pool = getPool()
+    const uname = params.username.replace(/^@/, '')
+
+    const res = await pool.query<MostRecentUsernameHit>(
+      `
+      SELECT
+        m.chat_id::text AS "chatId",
+        c.title AS "chatTitle",
+        m.user_id::text AS "userId"
+      FROM messages m
+      JOIN users u ON u.user_id = m.user_id
+      JOIN chats c ON c.chat_id = m.chat_id
+      WHERE u.username IS NOT NULL
+        AND lower(u.username) = lower($1::text)
+      ORDER BY m.message_date DESC, m.message_id DESC
+      LIMIT 1;
+      `,
+      [uname]
+    )
+
+    return res.rows[0] ?? null
   }
 
   static async getChatAggregate(params: { chatId: string; range?: TimeRange }): Promise<ChatAggregateRow> {
