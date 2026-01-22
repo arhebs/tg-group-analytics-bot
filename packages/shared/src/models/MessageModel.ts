@@ -23,6 +23,11 @@ export type LastMessageRow = {
   messageDate: Date
 }
 
+export type ChatAggregateRow = {
+  totalMessages: string
+  totalUsers: string
+}
+
 export class MessageModel {
   static async insertMessage(msg: MessageInsert): Promise<void> {
     const pool = getPool()
@@ -81,6 +86,27 @@ export class MessageModel {
     )
 
     return res.rows
+  }
+
+  static async getChatAggregate(params: { chatId: string; range?: TimeRange }): Promise<ChatAggregateRow> {
+    const pool = getPool()
+    const from = params.range?.from ?? null
+    const to = params.range?.to ?? null
+
+    const res = await pool.query<ChatAggregateRow>(
+      `
+      SELECT
+        COUNT(*)::bigint::text AS "totalMessages",
+        COUNT(DISTINCT user_id)::bigint::text AS "totalUsers"
+      FROM messages
+      WHERE chat_id = $1::bigint
+        AND ($2::timestamptz IS NULL OR message_date >= $2::timestamptz)
+        AND ($3::timestamptz IS NULL OR message_date <  $3::timestamptz);
+      `,
+      [params.chatId, from, to]
+    )
+
+    return res.rows[0] ?? { totalMessages: '0', totalUsers: '0' }
   }
 
   static async deleteMessagesByUser(params: { chatId: string; userId: string }): Promise<number> {

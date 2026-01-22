@@ -26,4 +26,37 @@ export class UserModel {
       [user.userId, user.isBot, user.username ?? null, user.firstName, user.lastName ?? null]
     )
   }
+
+  static async getByIds(userIds: string[]): Promise<UserUpsert[]> {
+    if (userIds.length === 0) return []
+
+    const pool = getPool()
+    const res = await pool.query<{
+      userId: string
+      isBot: boolean
+      username: string | null
+      firstName: string
+      lastName: string | null
+    }>(
+      `
+      SELECT
+        user_id::text AS "userId",
+        is_bot AS "isBot",
+        username,
+        first_name AS "firstName",
+        last_name AS "lastName"
+      FROM users
+      WHERE user_id = ANY($1::bigint[]);
+      `,
+      [userIds]
+    )
+
+    return res.rows.map((r) => ({
+      userId: r.userId,
+      isBot: r.isBot,
+      username: r.username,
+      firstName: r.firstName,
+      lastName: r.lastName
+    }))
+  }
 }
