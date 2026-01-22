@@ -15,8 +15,11 @@
     "dist"
   ],
   "dependencies": {
+    "@google/genai": "^0.7.0",
     "ioredis": "^5.6.1",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "zod": "^3.25.76",
+    "zod-to-json-schema": "^3.24.6"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
