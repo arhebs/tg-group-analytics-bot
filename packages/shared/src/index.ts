@@ -1,3 +1,6 @@
 export * from './config.js'
+export * from './db/index.js'
 export * from './errors.js'
+export * from './models/index.js'
+export * from './redis/index.js'
 export * from './types/index.js'
