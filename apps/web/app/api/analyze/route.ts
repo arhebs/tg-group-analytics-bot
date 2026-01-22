@@ -2,7 +2,7 @@ import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
 
 import { analyzeUser, fixedWindowRateLimit, getRedis, loadWebConfig, migrateOnce, MessageModel } from '@tg-analytics/shared'
-import { ValidationError } from '@tg-analytics/shared'
+import { ExternalServiceError, ValidationError } from '@tg-analytics/shared'
 
 import { getClientIp } from '../../../src/server/ip'
 import { analyzeRequestSchema } from '../../../src/server/validation'
@@ -77,11 +77,21 @@ export async function POST(req: Request) {
       analysis
     })
   } catch (e) {
+    console.error('api_analyze_failed', {
+      error: e instanceof Error ? e.message : String(e)
+    })
+
     if (e instanceof ValidationError) {
       return NextResponse.json({ status: 'error', error: e.message }, { status: 400 })
     }
 
-    const msg = e instanceof Error ? e.message : String(e)
-    return NextResponse.json({ status: 'error', error: msg }, { status: 500 })
+    if (e instanceof ExternalServiceError) {
+      return NextResponse.json(
+        { status: 'error', error: 'Analysis service is temporarily unavailable. Please try again later.' },
+        { status: 502 }
+      )
+    }
+
+    return NextResponse.json({ status: 'error', error: 'Internal error' }, { status: 500 })
   }
 }
