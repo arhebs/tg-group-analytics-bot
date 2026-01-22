@@ -24,4 +24,12 @@ export class ChatUserModel {
       [params.chatId, params.userId, params.seenAt, inc]
     )
   }
+
+  static async deleteForUser(params: { chatId: string; userId: string }): Promise<void> {
+    const pool = getPool()
+    await pool.query('DELETE FROM chat_users WHERE chat_id = $1::bigint AND user_id = $2::bigint', [
+      params.chatId,
+      params.userId
+    ])
+  }
 }

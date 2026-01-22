@@ -46,6 +46,20 @@ export class MessageModel {
     range?: TimeRange
     limit: number
   }): Promise<TopUserRow[]> {
+    return MessageModel.getTopUsersByMessageCountPaged({
+      chatId: params.chatId,
+      range: params.range,
+      limit: params.limit,
+      offset: 0
+    })
+  }
+
+  static async getTopUsersByMessageCountPaged(params: {
+    chatId: string
+    range?: TimeRange
+    limit: number
+    offset: number
+  }): Promise<TopUserRow[]> {
     const pool = getPool()
     const from = params.range?.from ?? null
     const to = params.range?.to ?? null
@@ -59,9 +73,10 @@ export class MessageModel {
         AND ($3::timestamptz IS NULL OR message_date <  $3::timestamptz)
       GROUP BY user_id
       ORDER BY COUNT(*) DESC
-      LIMIT $4::int;
+      LIMIT $4::int
+      OFFSET $5::int;
       `,
-      [params.chatId, from, to, params.limit]
+      [params.chatId, from, to, params.limit, params.offset]
     )
 
     return res.rows
@@ -71,21 +86,70 @@ export class MessageModel {
     chatId: string
     userId: string
     limit: number
+    range?: TimeRange
   }): Promise<LastMessageRow[]> {
     const pool = getPool()
+    const from = params.range?.from ?? null
+    const to = params.range?.to ?? null
     const res = await pool.query<LastMessageRow>(
       `
       SELECT text, message_date AS "messageDate"
       FROM messages
       WHERE chat_id = $1::bigint
         AND user_id = $2::bigint
+        AND ($4::timestamptz IS NULL OR message_date >= $4::timestamptz)
+        AND ($5::timestamptz IS NULL OR message_date <  $5::timestamptz)
       ORDER BY message_date DESC, message_id DESC
       LIMIT $3::int;
       `,
-      [params.chatId, params.userId, params.limit]
+      [params.chatId, params.userId, params.limit, from, to]
     )
 
     return res.rows
+  }
+
+  static async getUserMessageCount(params: { chatId: string; userId: string; range?: TimeRange }): Promise<string> {
+    const pool = getPool()
+    const from = params.range?.from ?? null
+    const to = params.range?.to ?? null
+
+    const res = await pool.query<{ messageCount: string }>(
+      `
+      SELECT COUNT(*)::bigint::text AS "messageCount"
+      FROM messages
+      WHERE chat_id = $1::bigint
+        AND user_id = $2::bigint
+        AND ($3::timestamptz IS NULL OR message_date >= $3::timestamptz)
+        AND ($4::timestamptz IS NULL OR message_date <  $4::timestamptz);
+      `,
+      [params.chatId, params.userId, from, to]
+    )
+
+    return res.rows[0]?.messageCount ?? '0'
+  }
+
+  static async getMostRecentUserIdByUsernameInChat(params: {
+    chatId: string
+    username: string
+  }): Promise<string | null> {
+    const pool = getPool()
+    const uname = params.username.replace(/^@/, '')
+
+    const res = await pool.query<{ userId: string }>(
+      `
+      SELECT m.user_id::text AS "userId"
+      FROM messages m
+      JOIN users u ON u.user_id = m.user_id
+      WHERE m.chat_id = $1::bigint
+        AND u.username IS NOT NULL
+        AND lower(u.username) = lower($2::text)
+      ORDER BY m.message_date DESC, m.message_id DESC
+      LIMIT 1;
+      `,
+      [params.chatId, uname]
+    )
+
+    return res.rows[0]?.userId ?? null
   }
 
   static async getChatAggregate(params: { chatId: string; range?: TimeRange }): Promise<ChatAggregateRow> {
