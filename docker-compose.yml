@@ -1,0 +1,70 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: tg_analytics
+      POSTGRES_USER: tg_analytics
+      POSTGRES_PASSWORD: tg_analytics
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tg_analytics -d tg_analytics"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  bot:
+    build:
+      context: .
+      dockerfile: apps/bot/Dockerfile
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      DATABASE_URL: postgresql://tg_analytics:tg_analytics@postgres:5432/tg_analytics
+      REDIS_URL: redis://redis:6379
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-1200}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:-models/gemini-2.5-flash}
+      WEB_RATE_LIMIT_WINDOW_SECONDS: ${WEB_RATE_LIMIT_WINDOW_SECONDS:-60}
+      WEB_RATE_LIMIT_MAX: ${WEB_RATE_LIMIT_MAX:-10}
+      ANALYZE_MESSAGE_LIMIT: ${ANALYZE_MESSAGE_LIMIT:-80}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://tg_analytics:tg_analytics@postgres:5432/tg_analytics
+      REDIS_URL: redis://redis:6379
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-1200}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:-models/gemini-2.5-flash}
+      WEB_RATE_LIMIT_WINDOW_SECONDS: ${WEB_RATE_LIMIT_WINDOW_SECONDS:-60}
+      WEB_RATE_LIMIT_MAX: ${WEB_RATE_LIMIT_MAX:-10}
+      ANALYZE_MESSAGE_LIMIT: ${ANALYZE_MESSAGE_LIMIT:-80}
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
