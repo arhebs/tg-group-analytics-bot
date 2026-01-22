@@ -1,0 +1,25 @@
+{
+  "name": "@tg-analytics/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "npm -w @tg-analytics/shared run build && next build",
+    "start": "next start",
+    "typecheck": "npm -w @tg-analytics/shared run build && next build"
+  },
+  "dependencies": {
+    "@tg-analytics/shared": "0.0.0",
+    "dotenv": "^16.6.1",
+    "next": "^15.1.5",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "typescript": "^5.7.3"
+  }
+}
