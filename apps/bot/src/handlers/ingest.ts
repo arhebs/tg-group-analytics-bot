@@ -3,7 +3,7 @@ import type { Telegraf } from 'telegraf'
 import { ChatModel, ChatUserModel, MessageModel, UserModel } from '@tg-analytics/shared'
 
 export function registerIngestHandler(bot: Telegraf): void {
-  bot.on('text', async (ctx) => {
+  bot.on('text', async (ctx, next) => {
     if (ctx.from?.is_bot === true) return
     if (!ctx.chat) return
 
@@ -12,6 +12,13 @@ export function registerIngestHandler(bot: Telegraf): void {
 
     const msg = ctx.message
     if (!('text' in msg)) return
+
+    // Don't treat commands as chat content (but allow command handlers to run).
+    const firstEntity = msg.entities?.[0]
+    if (firstEntity?.type === 'bot_command' && firstEntity.offset === 0) {
+      await next()
+      return
+    }
 
     const chatId = String(ctx.chat.id)
     const userId = String(ctx.from.id)
@@ -46,5 +53,7 @@ export function registerIngestHandler(bot: Telegraf): void {
       seenAt: messageDate,
       incrementBy: 1
     })
+
+    await next()
   })
 }

@@ -1,7 +1,7 @@
 import type { Telegraf } from 'telegraf'
 
 import type { AppConfig, UserAnalysis } from '@tg-analytics/shared'
-import { analyzeUser, MessageModel, migrateOnce } from '@tg-analytics/shared'
+import { ExternalServiceError, ValidationError, analyzeUser, MessageModel, migrateOnce } from '@tg-analytics/shared'
 
 function formatAnalysis(a: UserAnalysis): string {
   const lines: string[] = []
@@ -77,8 +77,17 @@ export function registerAnalyzeHandler(bot: Telegraf, config: AppConfig): void {
         error: err instanceof Error ? err.message : String(err)
       })
 
-      const msg = err instanceof Error ? err.message : String(err)
-      await ctx.reply(`Analysis failed: ${msg || 'Unknown error'}. Please try again later.`)
+      if (err instanceof ValidationError) {
+        await ctx.reply(`Analysis failed: ${err.message}`)
+        return
+      }
+
+      if (err instanceof ExternalServiceError) {
+        await ctx.reply('Analysis is temporarily unavailable. Please try again later.')
+        return
+      }
+
+      await ctx.reply('Analysis failed due to an unexpected error. Please try again later.')
     } finally {
       if (processingMessageId) {
         try {
