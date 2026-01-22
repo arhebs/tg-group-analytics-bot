@@ -6,8 +6,8 @@
     "packages/*"
   ],
   "scripts": {
-    "test": "npm -ws --if-present test",
-    "build": "npm -ws --if-present run build",
+    "test": "npm --workspaces --if-present test",
+    "build": "npm --workspaces --if-present run build",
     "dev:bot": "npm -w apps/bot run dev",
     "dev:web": "npm -w apps/web run dev"
   },
