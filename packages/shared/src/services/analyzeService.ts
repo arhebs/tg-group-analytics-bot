@@ -8,7 +8,8 @@ import { userAnalysisResponseSchema, userAnalysisSchema } from './analyzeSchema.
 function formatMessageLine(m: { messageDate: Date; text: string }): string {
   const iso = m.messageDate.toISOString()
   const cleaned = m.text.replace(/\s+/g, ' ').trim()
-  return `[${iso}] ${cleaned}`
+  const truncated = cleaned.length > 500 ? cleaned.slice(0, 500) : cleaned
+  return `[${iso}] ${truncated}`
 }
 
 function buildPrompt(params: {
