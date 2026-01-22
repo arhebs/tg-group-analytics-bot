@@ -28,42 +28,68 @@ export function registerAnalyzeHandler(bot: Telegraf, config: AppConfig): void {
       return
     }
 
-    await migrateOnce({ databaseUrl: config.databaseUrl })
-
     const message = ctx.message
     if (!message || !('text' in message)) return
 
     const parts = message.text.trim().split(/\s+/g)
     const arg = parts[1]
 
-    let userId: string | null = null
-    let usernameForPrompt: string | undefined
+    let processingMessageId: number | undefined
 
-    if (message.reply_to_message?.from && !message.reply_to_message.from.is_bot) {
-      userId = String(message.reply_to_message.from.id)
-      usernameForPrompt = message.reply_to_message.from.username
-    } else if (arg && arg.startsWith('@')) {
-      userId = await MessageModel.getMostRecentUserIdByUsernameInChat({
+    try {
+      await migrateOnce({ databaseUrl: config.databaseUrl })
+
+      let userId: string | null = null
+      let usernameForPrompt: string | undefined
+
+      if (message.reply_to_message?.from && !message.reply_to_message.from.is_bot) {
+        userId = String(message.reply_to_message.from.id)
+        usernameForPrompt = message.reply_to_message.from.username
+      } else if (arg && arg.startsWith('@')) {
+        userId = await MessageModel.getMostRecentUserIdByUsernameInChat({
+          chatId: String(ctx.chat.id),
+          username: arg
+        })
+        usernameForPrompt = arg
+      }
+
+      if (!userId) {
+        await ctx.reply('Reply to a user message or pass @username: /analyze @username')
+        return
+      }
+
+      const processing = await ctx.reply('Crunching the numbers with Gemini... this may take a moment.')
+      processingMessageId = processing.message_id
+
+      const analysis = await analyzeUser({
         chatId: String(ctx.chat.id),
-        username: arg
+        userId,
+        username: usernameForPrompt,
+        messageLimit: config.analyzeMessageLimit,
+        geminiApiKey: config.geminiApiKey,
+        geminiModel: config.geminiModel
       })
-      usernameForPrompt = arg
+
+      await ctx.reply(formatAnalysis(analysis))
+    } catch (err: unknown) {
+      console.error('analyze_failed', {
+        updateId: ctx.update.update_id,
+        error: err instanceof Error ? err.message : String(err)
+      })
+
+      const msg = err instanceof Error ? err.message : String(err)
+      await ctx.reply(`Analysis failed: ${msg || 'Unknown error'}. Please try again later.`)
+    } finally {
+      if (processingMessageId) {
+        try {
+          await ctx.telegram.deleteMessage(ctx.chat.id, processingMessageId)
+        } catch (err: unknown) {
+          console.error('delete_processing_message_failed', {
+            updateId: ctx.update.update_id,
+            error: err instanceof Error ? err.message : String(err)
+          })
+        }
+      }
     }
-
-    if (!userId) {
-      await ctx.reply('Reply to a user message or pass @username: /analyze @username')
-      return
-    }
-
-    const analysis = await analyzeUser({
-      chatId: String(ctx.chat.id),
-      userId,
-      username: usernameForPrompt,
-      messageLimit: config.analyzeMessageLimit,
-      geminiApiKey: config.geminiApiKey,
-      geminiModel: config.geminiModel
-    })
-
-    await ctx.reply(formatAnalysis(analysis))
   })
 }
